@@ -1,0 +1,962 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mineral Intelligence</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:       #0d1117;
+      --surface:  #161b22;
+      --border:   #30363d;
+      --text:     #e6edf3;
+      --muted:    #8b949e;
+      --accent:   #58a6ff;
+      --green:    #3fb950;
+      --yellow:   #d29922;
+      --red:      #f85149;
+      --orange:   #f0883e;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-size: 14px;
+      line-height: 1.5;
+    }
+
+    header {
+      padding: 20px 32px 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+    header h1 { font-size: 20px; font-weight: 600; letter-spacing: -.3px; }
+    header span { color: var(--muted); font-size: 13px; }
+    #globe-btn {
+      margin-left: auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface2);
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 600;
+      text-decoration: none;
+      letter-spacing: .02em;
+      transition: all .15s;
+    }
+    #globe-btn:hover { border-color: #58a6ff88; background: #58a6ff11; color: #58a6ff; }
+    #globe-btn svg { flex-shrink: 0; }
+
+    .stats-bar {
+      display: flex;
+      gap: 0;
+      border-bottom: 1px solid var(--border);
+      overflow-x: auto;
+    }
+    .stat {
+      padding: 12px 24px;
+      border-right: 1px solid var(--border);
+      min-width: 140px;
+    }
+    .stat-label { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .05em; }
+    .stat-value { font-size: 22px; font-weight: 600; margin-top: 2px; }
+
+    main { padding: 24px 32px; }
+
+    h2 {
+      font-size: 13px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: .07em;
+      color: var(--muted);
+      margin-bottom: 16px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .chart-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(480px, 1fr));
+      gap: 16px;
+      margin-bottom: 40px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px;
+    }
+    .card-title {
+      font-size: 13px;
+      font-weight: 600;
+      margin-bottom: 4px;
+    }
+    .card-sub {
+      font-size: 11px;
+      color: var(--muted);
+      margin-bottom: 16px;
+    }
+    .chart-wrap { position: relative; height: 160px; }
+
+    /* Table */
+    .table-wrap { overflow-x: auto; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    th {
+      text-align: left;
+      padding: 8px 12px;
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: .05em;
+      color: var(--muted);
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    td {
+      padding: 9px 12px;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: rgba(255,255,255,.03); }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 10px;
+      font-size: 11px;
+      font-weight: 500;
+    }
+    .badge-active    { background: rgba(63,185,80,.15);  color: var(--green); }
+    .badge-care      { background: rgba(210,153,34,.15); color: var(--yellow); }
+    .badge-suspended { background: rgba(248,81,73,.15);  color: var(--red); }
+    .badge-ramping   { background: rgba(88,166,255,.15); color: var(--accent); }
+    .badge-brine     { background: rgba(240,136,62,.12); color: var(--orange); }
+    .badge-hardrock  { background: rgba(88,166,255,.12); color: var(--accent); }
+
+    .filter-btn {
+      padding: 4px 12px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--muted);
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .filter-btn.active, .filter-btn:hover {
+      background: var(--surface);
+      color: var(--text);
+      border-color: var(--accent);
+    }
+
+    .num { text-align: right; font-variant-numeric: tabular-nums; }
+
+    #loading { color: var(--muted); padding: 48px 32px; font-size: 13px; }
+
+    /* â”€â”€ Mineral nav â”€â”€ */
+    #mineral-nav {
+      display: flex; gap: 0;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 0 28px;
+      position: sticky; top: 0; z-index: 20;
+      overflow-x: auto;
+    }
+    .mnav-link {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 10px 16px;
+      font-size: 12px; font-weight: 600; text-decoration: none;
+      color: var(--muted);
+      border-bottom: 2px solid transparent;
+      white-space: nowrap; transition: all .15s;
+    }
+    .mnav-link:hover  { color: var(--mc, var(--text)); }
+    .mnav-link.active { color: var(--mc, var(--text)); border-bottom-color: var(--mc, var(--accent)); }
+    .mnav-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--mc, var(--muted)); flex-shrink: 0; }
+
+    /* â”€â”€ Mineral sections â”€â”€ */
+    .mineral-sec { border-bottom: 1px solid var(--border); }
+
+    .sec-hdr { display: flex; align-items: stretch; border-bottom: 1px solid var(--border); }
+    .sec-accent { width: 4px; flex-shrink: 0; }
+    .sec-hdr-inner { flex: 1; padding: 18px 28px; display: flex; flex-direction: column; gap: 10px; }
+    .sec-name    { font-size: 22px; font-weight: 700; letter-spacing: -.4px; }
+    .sec-symbol  { font-size: 11px; color: var(--muted); background: var(--surface); border: 1px solid var(--border); padding: 2px 7px; border-radius: 4px; }
+    .sec-tagline { font-size: 12px; color: var(--muted); }
+
+    .sec-kpi-row { display: flex; gap: 28px; flex-wrap: wrap; margin-top: 2px; }
+    .sec-kpi     { display: flex; flex-direction: column; gap: 2px; }
+    .sec-kpi-lbl { font-size: 10px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+    .sec-kpi-val { font-size: 15px; font-weight: 600; }
+
+    .sec-body {
+      display: grid; grid-template-columns: 1fr 1fr;
+      gap: 14px; padding: 14px 24px;
+    }
+    .sec-col { display: flex; flex-direction: column; gap: 16px; }
+
+    /* â”€â”€ Flow details accordion â”€â”€ */
+    .flow-details { border-top: 1px solid var(--border); }
+    .flow-details summary {
+      padding: 12px 28px; cursor: pointer; list-style: none;
+      display: flex; align-items: center; gap: 8px;
+      font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .07em;
+      color: var(--muted); user-select: none; transition: color .15s;
+    }
+    .flow-details summary:hover { color: var(--text); }
+    .flow-details summary::-webkit-details-marker { display: none; }
+    .flow-details[open] summary { color: var(--text); }
+    .flow-details > *:not(summary) { padding: 0 28px 20px; }
+
+    .flow-badge {
+      display: inline-block; padding: 1px 8px; border-radius: 10px;
+      font-size: 10px; font-weight: 700; text-transform: none; letter-spacing: 0;
+      background: var(--surface); border: 1px solid var(--border); color: var(--muted);
+    }
+
+    .flow-table { width: 100%; border-collapse: collapse; font-size: 11px; }
+    .flow-table th  { padding: 8px 10px; font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); border-bottom: 1px solid var(--border); text-align: left; }
+    .flow-table td  { padding: 7px 10px; border-bottom: 1px solid var(--border); }
+    .flow-table tr:last-child td { border-bottom: none; }
+    .flow-table tr:hover td { background: rgba(255,255,255,.02); }
+
+    /* â”€â”€ Visibility mini panel â”€â”€ */
+    .vis-mini { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 16px 18px; }
+    .vis-mini-title { font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); margin-bottom: 10px; }
+    .vis-row { display: flex; justify-content: space-between; align-items: center; padding: 5px 0; border-bottom: 1px solid var(--border); font-size: 11px; gap: 8px; }
+    .vis-row:last-child { border-bottom: none; }
+    .vis-bar { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
+
+    @media (max-width: 860px) {
+      .sec-body { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>Mineral Intelligence</h1>
+  <span id="last-updated"></span>
+  <a href="/globe" id="globe-btn">
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+      <circle cx="12" cy="12" r="10"/>
+      <path d="M2 12 Q7 7 12 12 Q17 17 22 12"/>
+      <path d="M12 2 Q8 7 12 12 Q16 7 12 2" opacity=".5"/>
+      <path d="M12 12 Q8 17 12 22 Q16 17 12 12" opacity=".5"/>
+    </svg>
+    Supply Chain Globe
+  </a>
+</header>
+
+<!-- Mineral jump nav -->
+<nav id="mineral-nav">
+  <a class="mnav-link" href="#sec-cobalt"  style="--mc:#a371f7"><span class="mnav-dot"></span>Cobalt</a>
+  <a class="mnav-link" href="#sec-lithium" style="--mc:#39d353"><span class="mnav-dot"></span>Lithium</a>
+  <a class="mnav-link" href="#sec-nickel"  style="--mc:#58a6ff"><span class="mnav-dot"></span>Nickel</a>
+  <a class="mnav-link" href="#sec-copper"  style="--mc:#f0883e"><span class="mnav-dot"></span>Copper</a>
+</nav>
+
+<div class="stats-bar" id="stats-bar">
+  <div id="loading">Loading dataâ€¦</div>
+</div>
+
+<!-- â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• COBALT â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• -->
+<section class="mineral-sec" id="sec-cobalt">
+  <div class="sec-hdr">
+    <div class="sec-accent" style="background:#a371f7"></div>
+    <div class="sec-hdr-inner">
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+        <span class="sec-name" style="color:#a371f7">Cobalt</span>
+        <span class="sec-symbol">Co Â· 27</span>
+        <span class="sec-tagline">Critical for EV batteries &amp; superalloys Â· ~74% mined in DRC</span>
+      </div>
+      <div class="sec-kpi-row" id="kpi-cobalt"></div>
+    </div>
+  </div>
+  <div class="sec-body">
+    <div class="sec-col" id="charts-cobalt"></div>
+    <div class="sec-col">
+      <div class="card">
+        <div class="card-title">Mine Production by Country â€” USGS 2023</div>
+        <div class="card-sub">Metric tons cobalt content Â· 2022 vs 2023</div>
+        <div class="chart-wrap" style="height:220px"><canvas id="cprod-cobalt"></canvas></div>
+      </div>
+      <div id="vis-cobalt"></div>
+    </div>
+  </div>
+  <details class="flow-details">
+    <summary>Mine Sites &amp; Supply Chain Flows <span class="flow-badge" id="fc-cobalt"></span></summary>
+    <div style="padding:0 28px 8px">
+      <div class="card-title" style="margin-bottom:8px;font-size:11px;text-transform:uppercase;letter-spacing:.8px;color:var(--muted)">Major Cobalt Mines Â· capacity in metric tons Co/year</div>
+      <div class="table-wrap" style="margin-bottom:20px">
+        <table id="mine-table-cobalt">
+          <thead><tr>
+            <th>Site</th><th>Country</th><th>Operator</th><th>Ore Type</th><th>Primary Metal</th>
+            <th class="num">Cap t Co/yr</th><th class="num">2024 Act.</th>
+            <th class="num">Cost USD/t</th><th>Status</th>
+          </tr></thead>
+          <tbody id="mine-body-cobalt"></tbody>
+        </table>
+      </div>
+      <div class="card-title" style="margin-bottom:8px;font-size:11px;text-transform:uppercase;letter-spacing:.8px;color:var(--muted)">Supply Chain Flows</div>
+      <div style="overflow-x:auto">
+        <table class="flow-table">
+          <thead><tr><th>From</th><th>To</th><th>Product</th><th style="text-align:center">Vol%</th><th>Route summary</th><th style="text-align:center">Observability</th></tr></thead>
+          <tbody id="flows-cobalt"></tbody>
+        </table>
+      </div>
+    </div>
+  </details>
+</section>
+
+<!-- â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• LITHIUM â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• -->
+<section class="mineral-sec" id="sec-lithium">
+  <div class="sec-hdr">
+    <div class="sec-accent" style="background:#39d353"></div>
+    <div class="sec-hdr-inner">
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+        <span class="sec-name" style="color:#39d353">Lithium</span>
+        <span class="sec-symbol">Li Â· 3</span>
+        <span class="sec-tagline">Lightest metal Â· essential for Li-ion batteries &amp; grid storage</span>
+      </div>
+      <div class="sec-kpi-row" id="kpi-lithium"></div>
+    </div>
+  </div>
+  <div class="sec-body">
+    <div class="sec-col" id="charts-lithium"></div>
+    <div class="sec-col">
+      <div class="card">
+        <div class="card-title">Mine Production by Country â€” USGS 2023</div>
+        <div class="card-sub">Metric tons lithium content Â· 2022 vs 2023</div>
+        <div class="chart-wrap" style="height:220px"><canvas id="cprod-lithium"></canvas></div>
+      </div>
+      <div id="vis-lithium"></div>
+    </div>
+  </div>
+  <details class="flow-details" open>
+    <summary>Mine Sites &amp; Supply Chain Flows <span class="flow-badge" id="fc-lithium"></span></summary>
+    <div style="padding:0 28px 8px">
+      <div class="card-title" style="margin-bottom:8px;font-size:11px;text-transform:uppercase;letter-spacing:.8px;color:var(--muted)">Major Lithium Sites · metric tons lithium content / year</div>
+      <div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap">
+        <button class="filter-btn active" data-filter="all">All</button>
+        <button class="filter-btn" data-filter="hard-rock">Hard-rock</button>
+        <button class="filter-btn" data-filter="brine">Brine / salar</button>
+      </div>
+      <div class="table-wrap" style="margin-bottom:20px">
+        <table id="sites-table">
+          <thead><tr>
+            <th>Site</th><th>Country</th><th>Operator</th><th>Type</th>
+            <th class="num">Capacity</th><th>Unit</th><th class="num">2025 Est.</th>
+            <th class="num">Cost USD/t</th><th>Status</th>
+          </tr></thead>
+          <tbody id="sites-body"></tbody>
+        </table>
+      </div>
+      <div class="card-title" style="margin-bottom:8px;font-size:11px;text-transform:uppercase;letter-spacing:.8px;color:var(--muted)">Supply Chain Flows</div>
+      <div style="overflow-x:auto">
+        <table class="flow-table">
+          <thead><tr><th>From</th><th>To</th><th>Product</th><th style="text-align:center">Vol%</th><th>Route summary</th><th style="text-align:center">Observability</th></tr></thead>
+          <tbody id="flows-lithium"></tbody>
+        </table>
+      </div>
+    </div>
+  </details>
+</section>
+
+<!-- â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• NICKEL â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• -->
+<section class="mineral-sec" id="sec-nickel">
+  <div class="sec-hdr">
+    <div class="sec-accent" style="background:#58a6ff"></div>
+    <div class="sec-hdr-inner">
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+        <span class="sec-name" style="color:#58a6ff">Nickel</span>
+        <span class="sec-symbol">Ni Â· 28</span>
+        <span class="sec-tagline">Stainless steel &amp; NMC battery cathodes Â· Indonesia now 50%+ of supply</span>
+      </div>
+      <div class="sec-kpi-row" id="kpi-nickel"></div>
+    </div>
+  </div>
+  <div class="sec-body">
+    <div class="sec-col" id="charts-nickel"></div>
+    <div class="sec-col">
+      <div class="card">
+        <div class="card-title">Mine Production by Country â€” USGS 2023</div>
+        <div class="card-sub">Metric tons nickel content Â· 2022 vs 2023</div>
+        <div class="chart-wrap" style="height:220px"><canvas id="cprod-nickel"></canvas></div>
+      </div>
+      <div id="vis-nickel"></div>
+    </div>
+  </div>
+  <details class="flow-details">
+    <summary>Mine Sites &amp; Supply Chain Flows <span class="flow-badge" id="fc-nickel"></span></summary>
+    <div style="padding:0 28px 8px">
+      <div class="card-title" style="margin-bottom:8px;font-size:11px;text-transform:uppercase;letter-spacing:.8px;color:var(--muted)">Major Nickel Operations Â· capacity in metric tons Ni/year</div>
+      <div class="table-wrap" style="margin-bottom:20px">
+        <table id="mine-table-nickel">
+          <thead><tr>
+            <th>Site</th><th>Country</th><th>Operator</th><th>Ore Type</th><th>Product</th>
+            <th class="num">Cap t Ni/yr</th><th class="num">2024 Act.</th>
+            <th class="num">Cost USD/t</th><th>Status</th>
+          </tr></thead>
+          <tbody id="mine-body-nickel"></tbody>
+        </table>
+      </div>
+      <div class="card-title" style="margin-bottom:8px;font-size:11px;text-transform:uppercase;letter-spacing:.8px;color:var(--muted)">Supply Chain Flows</div>
+      <div style="overflow-x:auto">
+        <table class="flow-table">
+          <thead><tr><th>From</th><th>To</th><th>Product</th><th style="text-align:center">Vol%</th><th>Route summary</th><th style="text-align:center">Observability</th></tr></thead>
+          <tbody id="flows-nickel"></tbody>
+        </table>
+      </div>
+    </div>
+  </details>
+</section>
+
+<!-- â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• COPPER â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• -->
+<section class="mineral-sec" id="sec-copper" style="border-bottom:none">
+  <div class="sec-hdr">
+    <div class="sec-accent" style="background:#f0883e"></div>
+    <div class="sec-hdr-inner">
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+        <span class="sec-name" style="color:#f0883e">Copper</span>
+        <span class="sec-symbol">Cu Â· 29</span>
+        <span class="sec-tagline">Electrical conductors, EV motors &amp; grid infrastructure Â· Chile &amp; Peru dominant</span>
+      </div>
+      <div class="sec-kpi-row" id="kpi-copper"></div>
+    </div>
+  </div>
+  <div class="sec-body">
+    <div class="sec-col" id="charts-copper"></div>
+    <div class="sec-col">
+      <div class="card">
+        <div class="card-title">Mine Production by Country â€” USGS 2023</div>
+        <div class="card-sub">Metric tons copper content Â· 2022 vs 2023</div>
+        <div class="chart-wrap" style="height:220px"><canvas id="cprod-copper"></canvas></div>
+      </div>
+      <div id="vis-copper"></div>
+    </div>
+  </div>
+  <details class="flow-details" style="border-bottom:1px solid var(--border)">
+    <summary>Mine Sites &amp; Supply Chain Flows <span class="flow-badge" id="fc-copper"></span></summary>
+    <div style="padding:0 28px 8px">
+      <div class="card-title" style="margin-bottom:8px;font-size:11px;text-transform:uppercase;letter-spacing:.8px;color:var(--muted)">Major Copper Mines Â· capacity in metric tons Cu/year</div>
+      <div class="table-wrap" style="margin-bottom:20px">
+        <table id="mine-table-copper">
+          <thead><tr>
+            <th>Site</th><th>Country</th><th>Operator</th><th>Ore Type</th>
+            <th class="num">Cap t Cu/yr</th><th class="num">2024 Act.</th>
+            <th class="num">Cost USD/t</th><th>Status</th>
+          </tr></thead>
+          <tbody id="mine-body-copper"></tbody>
+        </table>
+      </div>
+      <div class="card-title" style="margin-bottom:8px;font-size:11px;text-transform:uppercase;letter-spacing:.8px;color:var(--muted)">Supply Chain Flows</div>
+      <div style="overflow-x:auto">
+        <table class="flow-table">
+          <thead><tr><th>From</th><th>To</th><th>Product</th><th style="text-align:center">Vol%</th><th>Route summary</th><th style="text-align:center">Observability</th></tr></thead>
+          <tbody id="flows-copper"></tbody>
+        </table>
+      </div>
+    </div>
+  </details>
+</section>
+
+<div style="height:60px"></div>
+
+<script>
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ constants â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+const CHART_COLORS = {
+  fred_nickel_price:   '#58a6ff',
+  fred_copper_price:   '#f0883e',
+  yahoo_lit_etf:       '#3fb950',
+  yahoo_pls_spodumene: '#d29922',
+  yahoo_copx_copper:   '#e3b341',
+  yahoo_glencore:      '#a371f7',
+  yahoo_vale:          '#39d353',
+  yahoo_bhp:           '#79c0ff',
+};
+const CHART_META = {
+  fred_nickel_price:   { title: 'Nickel Price â€” FRED',           sub: 'USD / metric ton Â· LME cash',           yLabel: 'USD/mt' },
+  fred_copper_price:   { title: 'Copper Price â€” FRED',           sub: 'USD / metric ton Â· LME cash',           yLabel: 'USD/mt' },
+  yahoo_lit_etf:       { title: 'LIT ETF â€” Monthly Close',       sub: 'Global X Lithium & Battery Tech',       yLabel: 'USD'    },
+  yahoo_pls_spodumene: { title: 'Pilbara Minerals (PLS.AX)',      sub: 'Spodumene producer proxy Â· AUD',        yLabel: 'AUD'    },
+  yahoo_copx_copper:   { title: 'COPX â€” Copper Miners ETF',      sub: 'Global X Copper Miners Â· USD',          yLabel: 'USD'    },
+  yahoo_glencore:      { title: 'Glencore ADR (GLNCY)',          sub: 'Cobalt + copper + nickel major Â· USD',  yLabel: 'USD'    },
+  yahoo_vale:          { title: 'Vale (VALE)',                    sub: 'Nickel + copper + iron ore Â· USD',      yLabel: 'USD'    },
+  yahoo_bhp:           { title: 'BHP',                           sub: 'Copper + nickel diversified Â· USD',     yLabel: 'USD'    },
+};
+const CHART_MONTHS = {
+  fred_nickel_price: 60, fred_copper_price: 60,
+  yahoo_lit_etf: 120, yahoo_pls_spodumene: 60,
+  yahoo_copx_copper: 60, yahoo_glencore: 60,
+  yahoo_vale: 60, yahoo_bhp: 60,
+};
+// Which mineral section each source belongs to
+const CHART_MINERAL = {
+  fred_nickel_price:   'nickel',
+  fred_copper_price:   'copper',
+  yahoo_lit_etf:       'lithium',
+  yahoo_pls_spodumene: 'lithium',
+  yahoo_copx_copper:   'copper',
+  yahoo_glencore:      'cobalt',
+  yahoo_vale:          'nickel',
+  yahoo_bhp:           'copper',
+};
+const COMM_COLOR = { cobalt: '#a371f7', lithium: '#39d353', nickel: '#58a6ff', copper: '#f0883e' };
+const OBS_COLOR  = { formal:'#3fb950', reported:'#58a6ff', ais:'#79c0ff', estimated:'#d29922', dark:'#f0883e', sanctioned:'#555' };
+
+Chart.defaults.color       = '#8b949e';
+Chart.defaults.borderColor = '#30363d';
+
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ helpers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+async function fetchJSON(url) { return (await fetch(url)).json(); }
+
+function fmt(n, dec = 0) {
+  if (n == null) return 'â€”';
+  return Number(n).toLocaleString('en-US', { maximumFractionDigits: dec, minimumFractionDigits: dec });
+}
+
+function statusBadge(s) {
+  const v = (s || '').toLowerCase();
+  if (v.includes('active'))    return '<span class="badge badge-active">Active</span>';
+  if (v.includes('care'))      return '<span class="badge badge-care">C&M</span>';
+  if (v.includes('suspend'))   return '<span class="badge badge-suspended">Suspended</span>';
+  if (v.includes('ramp'))      return '<span class="badge badge-ramping">Ramping</span>';
+  if (v.includes('construct')) return '<span class="badge badge-ramping">Construction</span>';
+  if (v.includes('develop'))   return '<span class="badge badge-care">Development</span>';
+  if (v.includes('plan'))      return '<span class="badge badge-care">Planning</span>';
+  return '<span class="badge" style="background:#30363d;color:#8b949e">' + (s || 'â€”') + '</span>';
+}
+function extractionBadge(t) {
+  if (t === 'brine')     return '<span class="badge badge-brine">Brine</span>';
+  if (t === 'hard-rock') return '<span class="badge badge-hardrock">Hard-rock</span>';
+  return '<span class="badge" style="background:#30363d;color:#8b949e">' + t + '</span>';
+}
+
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ stats bar â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+async function loadSummary() {
+  const data   = await fetchJSON('/api/summary.json');
+  const bar  = document.getElementById('stats-bar');
+  bar.innerHTML = '';
+  const entries = [
+    ['Total Records',   data.total],
+    ['FRED Price Pts',  (data.sources['fred_nickel_price']||0) + (data.sources['fred_copper_price']||0)],
+    ['Lithium Sites',   (data.sources['lithium_mine_sites']||0) + (data.sources['lithium_brine_sites']||0)],
+    ['Country Prod.',   (data.sources['usgs_cobalt_summary']||0) + (data.sources['usgs_nickel_summary']||0) + (data.sources['usgs_lithium_summary']||0)],
+    ['Mining Equities', (data.sources['yahoo_glencore']||0) + (data.sources['yahoo_vale']||0) + (data.sources['yahoo_bhp']||0) + (data.sources['yahoo_copx_copper']||0)],
+  ];
+  for (const [label, value] of entries)
+    bar.insertAdjacentHTML('beforeend',
+      '<div class="stat"><div class="stat-label">' + label + '</div><div class="stat-value">' + value + '</div></div>');
+  document.getElementById('last-updated').textContent =
+    'Updated ' + new Date().toLocaleDateString('en-AU', { day:'numeric', month:'short', year:'numeric' });
+}
+
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ price charts â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+function buildChart(containerId, sourceId, records, targetEl) {
+  const meta  = CHART_META[sourceId];
+  const limit = CHART_MONTHS[sourceId] || records.length;
+  const slice = records.slice(-limit);
+  const color = CHART_COLORS[sourceId];
+
+  const card = document.createElement('div');
+  card.className = 'card';
+  card.innerHTML =
+    '<div class="card-title">' + meta.title + '</div>' +
+    '<div class="card-sub">'   + meta.sub   + '</div>' +
+    '<div class="chart-wrap"><canvas id="' + containerId + '"></canvas></div>';
+  targetEl.appendChild(card);
+
+  new Chart(document.getElementById(containerId), {
+    type: 'line',
+    data: {
+      labels: slice.map(r => r.period),
+      datasets: [{
+        data: slice.map(r => r.value),
+        borderColor: color, backgroundColor: color + '18',
+        borderWidth: 1.5, pointRadius: 0, fill: true, tension: 0.2,
+      }]
+    },
+    options: {
+      animation: false, responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false }, tooltip: {
+        callbacks: { label: ctx => ' ' + fmt(ctx.parsed.y, 2) + ' ' + meta.yLabel }
+      }},
+      scales: {
+        x: { ticks: { maxTicksLimit: 8, maxRotation: 0 }, grid: { display: false } },
+        y: { ticks: { callback: v => fmt(v) },
+             title: { display: true, text: meta.yLabel, color: '#8b949e', font: { size: 11 } } }
+      }
+    }
+  });
+}
+
+async function loadCharts() {
+  for (const sid of Object.keys(CHART_META)) {
+    const records = await fetchJSON('/api/prices-' + sid + '.json');
+    if (!records.length) continue;
+    const mineral = CHART_MINERAL[sid];
+    const target  = document.getElementById('charts-' + mineral);
+    if (target) buildChart('chart-' + sid, sid, records, target);
+  }
+}
+
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ production charts â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+async function loadCountryProduction() {
+  const data = await fetchJSON('/api/country-production.json');
+
+  for (const mineral of ['cobalt', 'nickel', 'lithium', 'copper']) {
+    const canvasId = 'cprod-' + mineral;
+    const canvas   = document.getElementById(canvasId);
+    if (!canvas) continue;
+
+    // Dynamically detect the two latest years present in the data for this mineral
+    const allYears = [...new Set(data.filter(r => r.commodity === mineral).map(r => r.year))].sort();
+    const yearNew  = allYears[allYears.length - 1] || '2025';
+    const yearOld  = allYears[allYears.length - 2] || String(Number(yearNew) - 1);
+
+    const rowsNew = data.filter(r => r.commodity === mineral && r.year === yearNew)
+                        .sort((a,b) => b.value - a.value);
+    const rowsOld = data.filter(r => r.commodity === mineral && r.year === yearOld);
+    const mapOld  = {};
+    rowsOld.forEach(r => { mapOld[r.country] = r.value; });
+
+    const top      = rowsNew.slice(0, 12);
+    const countries = top.map(r => r.country);
+    const color    = COMM_COLOR[mineral];
+    const PROD_UNITS = { cobalt:'t cobalt content', nickel:'t nickel content', lithium:'t Li content', copper:'t copper content' };
+
+    // Update card title and subtitle to reflect actual data vintage
+    const card = canvas.closest('.card');
+    if (card) {
+      const titleEl = card.querySelector('.card-title');
+      const subEl   = card.querySelector('.card-sub');
+      if (titleEl) titleEl.textContent = 'Mine Production by Country \u2013 USGS ' + yearNew + 'e';
+      if (subEl)   subEl.textContent   = (PROD_UNITS[mineral] || '') + ' \u00b7 ' + yearOld + ' vs ' + yearNew;
+    }
+
+    // KPI: top producer + world total
+    if (top.length) {
+      const kpiEl = document.getElementById('kpi-' + mineral);
+      if (kpiEl) {
+        const total = rowsNew.reduce((s,r) => s + (r.value||0), 0);
+        const topProd = top[0];
+        kpiEl.innerHTML =
+          kpi('World Total ' + yearNew, fmt(total) + ' t') +
+          kpi('Top Producer', topProd.country) +
+          kpi('Top Share', Math.round(topProd.value / total * 100) + '%');
+      }
+    }
+
+    new Chart(canvas, {
+      type: 'bar',
+      data: {
+        labels: countries,
+        datasets: [
+          { label: yearOld, data: countries.map(c => mapOld[c] ?? 0),
+            backgroundColor: color + '44', borderColor: color + '77', borderWidth: 1 },
+          { label: yearNew, data: top.map(r => r.value || 0),
+            backgroundColor: color + 'bb', borderColor: color, borderWidth: 1 },
+        ]
+      },
+      options: {
+        animation: false, indexAxis: 'y', responsive: true, maintainAspectRatio: false,
+        plugins: {
+          legend: { position: 'bottom', labels: { font: { size: 11 }, boxWidth: 12 } },
+          tooltip: { callbacks: { label: ctx => ' ' + fmt(ctx.parsed.x) + ' t' } }
+        },
+        scales: {
+          x: { ticks: { callback: v => fmt(v) } },
+          y: { ticks: { font: { size: 11 } } }
+        }
+      }
+    });
+  }
+}
+
+function kpi(label, value) {
+  return '<div class="sec-kpi"><div class="sec-kpi-lbl">' + label + '</div><div class="sec-kpi-val">' + value + '</div></div>';
+}
+
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ lithium mine sites â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+var _allSites = [];
+
+function renderSitesTable(filter) {
+  const sites = (!filter || filter === 'all') ? _allSites : _allSites.filter(s => s.extraction === filter);
+  document.getElementById('sites-body').innerHTML = sites.map(s =>
+    '<tr>' +
+    '<td>' + s.site + '</td>' +
+    '<td>' + s.country + '</td>' +
+    '<td style="color:var(--muted)">' + s.operator + '</td>' +
+    '<td>' + extractionBadge(s.extraction) + '</td>' +
+    '<td class="num">' + fmt(s.capacity_tpa) + '</td>' +
+    '<td style="color:var(--muted);font-size:11px">' + (s.capacity_unit||'') + '</td>' +
+    '<td class="num">' + (s.actual_2025 != null ? fmt(s.actual_2025) : 'â€”') + '</td>' +
+    '<td class="num">' + (s.cost_usd_t  != null ? fmt(s.cost_usd_t)  : 'â€”') + '</td>' +
+    '<td>' + statusBadge(s.status) + '</td>' +
+    '</tr>'
+  ).join('');
+}
+
+async function loadSites() {
+  _allSites = await fetchJSON('/api/sites.json');
+  renderSitesTable('all');
+
+  document.querySelectorAll('.filter-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      renderSitesTable(btn.dataset.filter);
+    });
+  });
+
+  const production = await fetchJSON('/api/production.json');
+  const byCountry  = {};
+  production.forEach(row => {
+    if (!byCountry[row.country]) byCountry[row.country] = { hr: 0, brine: 0 };
+    if (row.extraction === 'hard-rock') byCountry[row.country].hr    += row.total_capacity;
+    else                                byCountry[row.country].brine += row.total_capacity;
+  });
+  const countries = Object.keys(byCountry)
+    .sort((a,b) => (byCountry[b].hr + byCountry[b].brine) - (byCountry[a].hr + byCountry[a].brine))
+    .slice(0, 12);
+
+  // Lithium KPI from sites
+  const kpiLi = document.getElementById('kpi-lithium');
+  if (kpiLi && !kpiLi.innerHTML) {
+    const totalCap = _allSites.reduce((s,x) => s + (x.capacity_tpa||0), 0);
+    kpiLi.innerHTML =
+      kpi('Mine Sites', _allSites.length) +
+      kpi('Hard-rock Sites', _allSites.filter(s=>s.extraction==='hard-rock').length) +
+      kpi('Brine Sites', _allSites.filter(s=>s.extraction==='brine').length);
+  }
+
+  const _countryChartEl = document.getElementById('chart-country');
+  if (_countryChartEl) new Chart(_countryChartEl, {
+    type: 'bar',
+    data: {
+      labels: countries,
+      datasets: [
+        { label: 'Hard-rock (spodumene tpa)', data: countries.map(c => byCountry[c].hr),    backgroundColor: 'rgba(88,166,255,0.7)' },
+        { label: 'Brine (LCE tpa)',           data: countries.map(c => byCountry[c].brine), backgroundColor: 'rgba(240,136,62,0.7)' },
+      ]
+    },
+    options: {
+      animation: false, indexAxis: 'y', responsive: true, maintainAspectRatio: false,
+      plugins: {
+        legend: { position: 'bottom', labels: { font: { size: 11 }, boxWidth: 12 } },
+        tooltip: { callbacks: { label: ctx => ' ' + fmt(ctx.parsed.x) + ' t' } }
+      },
+      scales: {
+        x: { stacked: true, ticks: { callback: v => fmt(v) } },
+        y: { stacked: true, ticks: { font: { size: 11 } } }
+      }
+    }
+  });
+}
+
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ visibility panels â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+async function loadVisibility() {
+  const data = await fetchJSON('/api/visibility.json');
+  if (!data?.length) return;
+
+  const TIER_COLOR = { green:'#3fb950', yellow:'#d29922', red:'#f0883e' };
+
+  for (const mineral of ['cobalt', 'nickel', 'lithium', 'copper']) {
+    const rows = data.filter(r => r.commodity === mineral);
+    if (!rows.length) continue;
+    const target = document.getElementById('vis-' + mineral);
+    if (!target) continue;
+
+    const totalUsgs = rows.reduce((s,r) => s + (r.usgs_total_t||0), 0);
+    const totalObs  = rows.reduce((s,r) => s + (r.observed_t||0), 0);
+    const globalVis = totalUsgs > 0 ? Math.min(100, Math.round(totalObs / totalUsgs * 100)) : 0;
+
+    // Compact tonne formatter: 64650 → "64.7 kt", 5000000 → "5.0 Mt"
+    function fmtT(t) {
+      if (!t) return '—';
+      if (t >= 1e6)  return (t / 1e6).toFixed(1) + ' Mt';
+      if (t >= 1000) return (t / 1000).toFixed(1) + ' kt';
+      return t.toLocaleString() + ' t';
+    }
+
+    let rowsHtml = rows.slice(0, 12).map(r => {
+      const tc  = TIER_COLOR[r.tier] || '#888';
+      const bar = Math.round(r.visibility_pct);
+      const basisTag = r.data_basis === 'capacity_estimate'
+        ? '<span style="font-size:9px;color:#f0883e;margin-left:3px" title="Based on nameplate capacity, not reported production">~cap</span>'
+        : r.data_basis === 'none'
+        ? '<span style="font-size:9px;color:var(--muted);margin-left:3px">?</span>'
+        : '';
+      const tooltip = r.dark_reason ? ' title="' + r.dark_reason.replace(/"/g,"'") + '"' : '';
+      const tonnesLine = '<span style="font-size:9px;color:var(--muted);line-height:1.2">' +
+        (r.observed_t ? fmtT(r.observed_t) + ' tracked' : '—') +
+        ' / ' + fmtT(r.usgs_total_t) + ' USGS</span>';
+      return '<div class="vis-row"' + tooltip + '>' +
+        '<div style="display:flex;flex-direction:column;gap:1px;min-width:0;flex:1">' +
+          '<span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + r.country + basisTag + '</span>' +
+          tonnesLine +
+        '</div>' +
+        '<div class="vis-bar" style="flex-shrink:0;margin-left:6px">' +
+          '<div style="width:44px;height:5px;border-radius:3px;background:var(--border);overflow:hidden">' +
+            '<div style="width:' + bar + '%;height:100%;background:' + tc + '"></div>' +
+          '</div>' +
+          '<span style="color:' + tc + ';font-weight:600;font-size:10px;min-width:32px;text-align:right">' + bar + '%</span>' +
+        '</div>' +
+      '</div>';
+    }).join('');
+
+    // Methodology footnote
+    const hasEstimates = rows.some(r => r.data_basis === 'capacity_estimate');
+    const footnote = '<div style="margin-top:10px;font-size:9px;color:var(--muted);line-height:1.4">' +
+      'Score = named-site reported production ÷ USGS MCS 2026 country total (2025e), capped at 88% max.' +
+      ' Ceiling reflects junior miners, ASM, and unreported production our dataset does not enumerate.' +
+      (hasEstimates ? ' <span style="color:#f0883e">~cap</span> = LCE capacity proxy (capped at 60%).' : '') +
+      '</div>';
+
+    const globalColor = globalVis > 60 ? '#3fb950' : globalVis > 20 ? '#d29922' : '#f0883e';
+    target.innerHTML =
+      '<div class="vis-mini">' +
+      '<div class="vis-mini-title">Supply Chain Visibility</div>' +
+      '<div style="display:flex;align-items:baseline;gap:6px;margin-bottom:2px">' +
+        '<span style="font-size:26px;font-weight:700;color:' + globalColor + '">' + globalVis + '%</span>' +
+        '<span style="font-size:11px;color:var(--muted)">of USGS-reported output tracked</span>' +
+      '</div>' +
+      '<div style="font-size:11px;color:var(--muted);margin-bottom:12px">' +
+        fmtT(totalObs) + ' observed · ' + fmtT(totalUsgs) + ' USGS total' +
+      '</div>' +
+      rowsHtml +
+      footnote +
+      '</div>';
+  }
+}
+
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ supply chain flows â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+async function loadSupplyChain() {
+  const graph = await fetchJSON('/api/supply-chain.json');
+  if (!graph?.edges) return;
+
+  const nodeMap = {};
+  (graph.nodes||[]).forEach(n => { nodeMap[n.id] = n; });
+
+  for (const mineral of ['cobalt', 'lithium', 'nickel', 'copper']) {
+    const edges  = graph.edges.filter(e => e.commodity === mineral);
+    const badge  = document.getElementById('fc-' + mineral);
+    const tbody  = document.getElementById('flows-' + mineral);
+    if (badge) badge.textContent = edges.length + ' flows';
+    if (!tbody) continue;
+
+    tbody.innerHTML = edges.map(e => {
+      const fn = nodeMap[e.from]||{}, tn = nodeMap[e.to]||{};
+      const oc = OBS_COLOR[e.observability] || '#888';
+      return '<tr>' +
+        '<td>' + (fn.name||e.from) + '</td>' +
+        '<td>' + (tn.name||e.to)   + '</td>' +
+        '<td style="color:var(--muted)">' + (e.product||'â€”') + '</td>' +
+        '<td style="text-align:center">' + (e.volume_pct!=null ? e.volume_pct+'%' : 'â€”') + '</td>' +
+        '<td style="color:var(--muted);max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="' + (e.route||'') + '">' + (e.route||'â€”') + '</td>' +
+        '<td style="text-align:center"><span style="color:' + oc + ';font-weight:700">' + (e.observability||'â€”') + '</span></td>' +
+        '</tr>';
+    }).join('');
+  }
+}
+
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ intersect nav highlight â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+function initNavHighlight() {
+  const sections = document.querySelectorAll('.mineral-sec');
+  const links    = document.querySelectorAll('.mnav-link');
+  const obs = new IntersectionObserver(entries => {
+    entries.forEach(en => {
+      if (en.isIntersecting) {
+        links.forEach(l => l.classList.remove('active'));
+        const link = document.querySelector('.mnav-link[href="#' + en.target.id + '"]');
+        if (link) link.classList.add('active');
+      }
+    });
+  }, { threshold: 0.25 });
+  sections.forEach(s => obs.observe(s));
+}
+
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ cobalt/nickel/copper mine sites â”€â”€â”€â”€â”€
+const MINE_UNIT = { cobalt:'t Co', nickel:'t Ni', copper:'t Cu' };
+
+function statusBadgeMine(s) {
+  if (!s) return 'â€”';
+  if (/care|maintenance|suspend/i.test(s)) return '<span style="background:#5c2c0a;color:#f0883e;padding:2px 6px;border-radius:10px;font-size:10px">' + s + '</span>';
+  if (/active/i.test(s)) return '<span style="background:#0d311d;color:#3fb950;padding:2px 6px;border-radius:10px;font-size:10px">Active</span>';
+  if (/ramp/i.test(s))   return '<span style="background:#0c2b3b;color:#58a6ff;padding:2px 6px;border-radius:10px;font-size:10px">' + s + '</span>';
+  return '<span style="background:#161b22;color:#8b949e;padding:2px 6px;border-radius:10px;font-size:10px">' + s + '</span>';
+}
+
+async function loadMineSites() {
+  for (const commodity of ['cobalt', 'nickel', 'copper']) {
+    const sites = await fetchJSON('/api/mine-sites-' + commodity + '.json');
+    if (!sites?.length) continue;
+    const tbody = document.getElementById('mine-body-' + commodity);
+    if (!tbody) continue;
+
+    const unit = MINE_UNIT[commodity] || 't';
+    tbody.innerHTML = sites.map(s => {
+      const capFmt  = s.capacity_tpa != null ? fmt(s.capacity_tpa) : 'â€”';
+      const actFmt  = s.actual_2024  != null ? fmt(s.actual_2024)  : 'â€”';
+      const costFmt = s.cost_usd_t   != null ? '$' + fmt(s.cost_usd_t) : 'â€”';
+      const utilPct = (s.capacity_tpa && s.actual_2024)
+        ? Math.round(s.actual_2024 / s.capacity_tpa * 100) + '%' : '';
+      return '<tr>' +
+        '<td style="max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="' + (s.site||'') + '">' + (s.site||'?') + '</td>' +
+        '<td>' + (s.country||'') + '</td>' +
+        '<td style="color:var(--muted);max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="' + (s.operator||'') + '">' + (s.operator||'') + '</td>' +
+        '<td style="color:var(--muted);font-size:11px">' + (s.ore_type||'') + '</td>' +
+        (commodity !== 'copper' ? '<td style="color:var(--muted);font-size:11px">' + (s.primary_metal||'') + '</td>' : '') +
+        '<td class="num">' + capFmt + '</td>' +
+        '<td class="num">' + actFmt + (utilPct ? '<span style="color:var(--muted);font-size:10px;margin-left:4px">' + utilPct + '</span>' : '') + '</td>' +
+        '<td class="num">' + costFmt + '</td>' +
+        '<td>' + statusBadgeMine(s.status) + '</td>' +
+        '</tr>';
+    }).join('');
+
+    // KPI snippet for cobalt / nickel / copper
+    const kpiEl = document.getElementById('kpi-' + commodity);
+    if (kpiEl && !kpiEl.innerHTML.trim()) {
+      const activeSites = sites.filter(s => /active/i.test(s.status||''));
+      const totalCap    = sites.reduce((s,x) => s + (x.capacity_tpa||0), 0);
+      const totalAct    = sites.reduce((s,x) => s + (x.actual_2024||0), 0);
+      kpiEl.innerHTML   =
+        kpi('Mine Sites Tracked', sites.length) +
+        kpi('Active Operations', activeSites.length) +
+        kpi('Total Capacity', fmt(totalCap) + ' t/yr');
+    }
+  }
+}
+
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ boot â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+(async function() {
+  await Promise.all([
+    loadSummary(),
+    loadCharts(),
+    loadSites(),
+    loadMineSites(),
+    loadCountryProduction(),
+    loadVisibility(),
+    loadSupplyChain(),
+  ]);
+  initNavHighlight();
+})();
+</script>
+</body>
+</html>

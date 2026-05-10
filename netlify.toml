@@ -1,0 +1,12 @@
+[build]
+  publish = "public"
+  command = ""   # no build step — static files generated locally via bake.py
+
+[build.environment]
+  NODE_VERSION = "18"
+
+[[headers]]
+  for = "/api/*.json"
+  [headers.values]
+    Cache-Control = "public, max-age=3600"
+    Access-Control-Allow-Origin = "*"

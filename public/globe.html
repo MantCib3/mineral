@@ -1,0 +1,752 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Critical Minerals · Supply Chain Globe</title>
+  <style>
+    :root {
+      --bg:       #080c14;
+      --surface:  #0d1117;
+      --surface2: #161b22;
+      --border:   #21262d;
+      --border2:  #30363d;
+      --text:     #e6edf3;
+      --muted:    #8b949e;
+      --cobalt:   #a371f7;
+      --lithium:  #39d353;
+      --nickel:   #58a6ff;
+      --copper:   #f0883e;
+      --red:      #f85149;
+      --yellow:   #d29922;
+    }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      overflow: hidden;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* ──────────────────────── HEADER ──────────────────────── */
+    #hdr {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      padding: 10px 20px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+      z-index: 30;
+    }
+    #hdr-title {
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: .03em;
+      white-space: nowrap;
+      color: var(--text);
+    }
+    #hdr-title span { color: var(--muted); font-weight: 400; margin: 0 4px; }
+
+    /* filter pills */
+    #filters { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+    .pill-group { display: flex; gap: 4px; align-items: center; padding-right: 10px; border-right: 1px solid var(--border2); margin-right: 4px; }
+    .pill-group:last-child { border-right: none; padding-right: 0; margin-right: 0; }
+    .pill-label { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; margin-right: 2px; }
+
+    .fpill {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 3px 10px;
+      border-radius: 20px;
+      border: 1px solid var(--border2);
+      background: transparent;
+      color: var(--muted);
+      font-size: 10px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase;
+      cursor: pointer; transition: all .15s;
+      user-select: none;
+    }
+    .fpill .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+
+    .fpill[data-c="cobalt"]  { color: var(--cobalt); border-color: var(--cobalt)44; }
+    .fpill[data-c="lithium"] { color: var(--lithium); border-color: var(--lithium)44; }
+    .fpill[data-c="nickel"]  { color: var(--nickel);  border-color: var(--nickel)44; }
+    .fpill[data-c="copper"]  { color: var(--copper);  border-color: var(--copper)44; }
+
+    .fpill.active[data-c="cobalt"]  { background: var(--cobalt)22;  border-color: var(--cobalt); }
+    .fpill.active[data-c="lithium"] { background: var(--lithium)22; border-color: var(--lithium); }
+    .fpill.active[data-c="nickel"]  { background: var(--nickel)22;  border-color: var(--nickel); }
+    .fpill.active[data-c="copper"]  { background: var(--copper)22;  border-color: var(--copper); }
+
+    .fpill[data-t] { color: var(--muted); border-color: var(--border2); }
+    .fpill.active[data-t] { color: var(--text); background: var(--surface2); border-color: var(--border2); }
+
+    .fpill[data-obs="dark"].active { color: var(--red); border-color: var(--red); background: var(--red)22; }
+
+    #hdr-back {
+      margin-left: auto;
+      font-size: 11px;
+      color: var(--muted);
+      text-decoration: none;
+      padding: 4px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border2);
+      white-space: nowrap;
+      transition: all .15s;
+    }
+    #hdr-back:hover { color: var(--nickel); border-color: var(--nickel)66; background: var(--nickel)11; }
+
+    /* ──────────────────────── LAYOUT ──────────────────────── */
+    #body { display: flex; flex: 1; overflow: hidden; }
+
+    #globe-wrap { flex: 1; position: relative; overflow: hidden; }
+    #globe-wrap canvas { display: block; }
+
+    /* Loading overlay */
+    #loading-overlay {
+      position: absolute; inset: 0;
+      background: var(--bg);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 16px; z-index: 50;
+      transition: opacity .5s;
+    }
+    #loading-overlay.hidden { opacity: 0; pointer-events: none; }
+    #loading-text { font-size: 13px; color: var(--muted); letter-spacing: .05em; }
+    .spin {
+      width: 32px; height: 32px;
+      border: 2px solid var(--border2);
+      border-top-color: var(--nickel);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ──────────────────────── SIDEBAR ──────────────────────── */
+    #sidebar {
+      width: 290px;
+      flex-shrink: 0;
+      background: var(--surface);
+      border-left: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* stats */
+    #stats-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0;
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .stat-cell {
+      padding: 12px 16px;
+      border-right: 1px solid var(--border);
+    }
+    .stat-cell:nth-child(even) { border-right: none; }
+    .stat-cell:nth-child(3), .stat-cell:nth-child(4) { border-top: 1px solid var(--border); }
+    .stat-lbl { font-size: 9px; color: var(--muted); text-transform: uppercase; letter-spacing: .07em; }
+    .stat-val { font-size: 20px; font-weight: 700; margin-top: 2px; line-height: 1; }
+
+    /* info panel */
+    #info-wrap { flex: 1; overflow-y: auto; overflow-x: hidden; }
+    #info-wrap::-webkit-scrollbar { width: 4px; }
+    #info-wrap::-webkit-scrollbar-track { background: transparent; }
+    #info-wrap::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 2px; }
+
+    #info-idle {
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      padding: 40px 24px; text-align: center; gap: 12px; height: 100%;
+      color: var(--muted); font-size: 12px; line-height: 1.6;
+    }
+    #info-idle svg { opacity: .25; }
+    #info-idle strong { display: block; color: var(--muted); margin-top: 4px; opacity: .6; }
+
+    #info-detail { display: none; padding: 18px; }
+    #info-detail.show { display: block; }
+
+    .info-badge {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 3px 9px; border-radius: 4px;
+      font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em;
+      margin-bottom: 10px;
+    }
+    .info-name { font-size: 14px; font-weight: 600; line-height: 1.3; margin-bottom: 3px; }
+    .info-sub  { font-size: 11px; color: var(--muted); margin-bottom: 14px; }
+
+    .irow {
+      display: flex; justify-content: space-between; align-items: flex-start;
+      padding: 7px 0; border-bottom: 1px solid var(--border); gap: 10px;
+      font-size: 11px;
+    }
+    .irow:last-child { border-bottom: none; }
+    .irow-lbl { color: var(--muted); flex-shrink: 0; padding-top: 1px; }
+    .irow-val  { font-weight: 500; text-align: right; word-break: break-word; line-height: 1.5; }
+    .irow.col  { flex-direction: column; }
+    .irow.col .irow-val { text-align: left; opacity: .85; line-height: 1.6; margin-top: 3px; }
+
+    .obadge {
+      display: inline-block; padding: 1px 7px; border-radius: 10px;
+      font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em;
+    }
+
+    /* legend */
+    #legend {
+      border-top: 1px solid var(--border);
+      padding: 14px 16px;
+      flex-shrink: 0;
+    }
+    .leg-hdr { font-size: 9px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin-bottom: 10px; }
+    .leg-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 8px; margin-bottom: 10px; }
+    .leg-item { display: flex; align-items: center; gap: 6px; font-size: 10px; color: var(--text); }
+    .leg-dot  { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+    .leg-line { width: 18px; height: 2px; flex-shrink: 0; }
+
+    /* ──────────────────────── TOOLTIP ──────────────────────── */
+    #tip {
+      position: fixed; z-index: 200;
+      background: var(--surface2);
+      border: 1px solid var(--border2);
+      border-radius: 7px;
+      padding: 8px 12px;
+      font-size: 11px;
+      pointer-events: none;
+      display: none;
+      max-width: 220px;
+      box-shadow: 0 8px 32px rgba(0,0,0,.6);
+    }
+    #tip.show { display: block; }
+    .tip-name { font-weight: 600; margin-bottom: 3px; }
+    .tip-sub  { color: var(--muted); font-size: 10px; line-height: 1.5; }
+  </style>
+</head>
+<body>
+
+<!-- ═══════════════════════════════ HEADER ═══════════════════════════════ -->
+<div id="hdr">
+  <div id="hdr-title">Critical Minerals <span>·</span> Supply Chain Globe</div>
+
+  <div id="filters">
+    <!-- Commodity pills -->
+    <div class="pill-group">
+      <span class="pill-label">Mineral</span>
+      <button class="fpill active" data-c="cobalt"><span class="dot"></span>Cobalt</button>
+      <button class="fpill active" data-c="lithium"><span class="dot"></span>Lithium</button>
+      <button class="fpill active" data-c="nickel"><span class="dot"></span>Nickel</button>
+      <button class="fpill active" data-c="copper"><span class="dot"></span>Copper</button>
+    </div>
+    <!-- Node type pills -->
+    <div class="pill-group">
+      <span class="pill-label">Nodes</span>
+      <button class="fpill active" data-t="mine">Mines</button>
+      <button class="fpill active" data-t="port">Ports</button>
+      <button class="fpill active" data-t="refinery">Refinery</button>
+      <button class="fpill active" data-t="factory">End-use</button>
+    </div>
+    <!-- Observability pills -->
+    <div class="pill-group">
+      <span class="pill-label">Flows</span>
+      <button class="fpill active" data-obs="formal">Formal</button>
+      <button class="fpill active" data-obs="estimated">Est.</button>
+      <button class="fpill active" data-obs="dark">Dark</button>
+    </div>
+  </div>
+
+  <a href="/" id="hdr-back">← Dashboard</a>
+</div>
+
+<!-- ═══════════════════════════════ BODY ═════════════════════════════════ -->
+<div id="body">
+  <div id="globe-wrap">
+    <div id="globe-container" style="width:100%;height:100%"></div>
+    <div id="loading-overlay">
+      <div class="spin"></div>
+      <div id="loading-text">Loading supply chain data…</div>
+    </div>
+  </div>
+
+  <!-- SIDEBAR -->
+  <div id="sidebar">
+    <!-- Stats -->
+    <div id="stats-row">
+      <div class="stat-cell">
+        <div class="stat-lbl">Graph Nodes</div>
+        <div class="stat-val" id="sv-nodes">—</div>
+      </div>
+      <div class="stat-cell">
+        <div class="stat-lbl">Flow Edges</div>
+        <div class="stat-val" id="sv-edges">—</div>
+      </div>
+      <div class="stat-cell">
+        <div class="stat-lbl">Dark Flows</div>
+        <div class="stat-val" style="color:var(--red)" id="sv-dark">—</div>
+      </div>
+      <div class="stat-cell">
+        <div class="stat-lbl">Mine Sites</div>
+        <div class="stat-val" id="sv-sites">—</div>
+      </div>
+    </div>
+
+    <!-- Info panel -->
+    <div id="info-wrap">
+      <div id="info-idle">
+        <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1">
+          <circle cx="12" cy="12" r="10"/>
+          <path d="M2 12 Q7 8 12 12 Q17 16 22 12"/>
+          <path d="M12 2 Q8 7 12 12 Q16 7 12 2" opacity=".4"/>
+          <path d="M12 12 Q8 17 12 22 Q16 17 12 12" opacity=".4"/>
+        </svg>
+        <div>
+          <strong>Click any node or arc</strong>
+          Hover to preview · click for full details
+        </div>
+        <div style="margin-top:8px;font-size:10px;opacity:.5;line-height:1.7">
+          Arcs are colored by observability grade.<br>
+          Animated dashes = unverified / dark flows.
+        </div>
+      </div>
+      <div id="info-detail"></div>
+    </div>
+
+    <!-- Legend -->
+    <div id="legend">
+      <div class="leg-hdr">Legend</div>
+      <div class="leg-grid">
+        <div class="leg-item"><div class="leg-dot" style="background:var(--cobalt)"></div>Cobalt</div>
+        <div class="leg-item"><div class="leg-dot" style="background:var(--lithium)"></div>Lithium</div>
+        <div class="leg-item"><div class="leg-dot" style="background:var(--nickel)"></div>Nickel</div>
+        <div class="leg-item"><div class="leg-dot" style="background:var(--copper)"></div>Copper</div>
+      </div>
+      <div class="leg-grid">
+        <div class="leg-item"><div class="leg-line" style="background:#3fb950"></div>Formal</div>
+        <div class="leg-item"><div class="leg-line" style="background:#58a6ff"></div>Reported</div>
+        <div class="leg-item"><div class="leg-line" style="background:#79c0ff"></div>AIS tracked</div>
+        <div class="leg-item"><div class="leg-line" style="background:#d29922"></div>Estimated</div>
+        <div class="leg-item"><div class="leg-line" style="background:#f85149"></div>Dark / ASM</div>
+        <div class="leg-item"><div class="leg-line" style="background:#555"></div>Sanctioned</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- tooltip -->
+<div id="tip">
+  <div class="tip-name" id="tip-name"></div>
+  <div class="tip-sub"  id="tip-sub"></div>
+</div>
+
+<!-- Globe.GL — 3D interactive globe built on Three.js -->
+<script src="//unpkg.com/globe.gl@2.32.1/dist/globe.gl.min.js"></script>
+<script>
+// ─────────────────────────── constants ───────────────────────────
+const COMM_COLOR = {
+  cobalt:  '#a371f7',
+  lithium: '#39d353',
+  nickel:  '#58a6ff',
+  copper:  '#f0883e',
+};
+const OBS_COLOR = {
+  formal:    '#3fb950',
+  reported:  '#58a6ff',
+  ais:       '#79c0ff',
+  estimated: '#d29922',
+  dark:      '#f85149',
+  sanctioned:'#555555',
+};
+const OBS_ALPHA = { formal:.9, reported:.85, ais:.8, estimated:.55, dark:.75, sanctioned:.2 };
+const OBS_DASH  = { dark:[.35,.8], estimated:[.6,.55] };
+
+// ─────────────────────────── state ───────────────────────────────
+const FILTER = { cobalt:true, lithium:true, nickel:true, copper:true };
+const FTYPE  = { mine:true, port:true, refinery:true, smelter:true, factory:true };
+const FOBS   = { formal:true, reported:true, ais:true, estimated:true, dark:true, sanctioned:true };
+
+let G = null;    // Globe instance
+let GRAPH = null;
+let SITES = [];
+
+// ─────────────────────────── helpers ─────────────────────────────
+function fmt(n) {
+  if (n==null||n===0) return '—';
+  if (n >= 1e6) return (n/1e6).toFixed(2) + 'M';
+  if (n >= 1e3) return (n/1e3).toFixed(1) + 'k';
+  return n.toLocaleString();
+}
+
+function hex2rgba(hex, a) {
+  const [r,g,b] = [1,3,5].map(i=>parseInt(hex.slice(i,i+2),16));
+  return `rgba(${r},${g},${b},${a})`;
+}
+
+function commColor(c) {
+  if (!c) return '#8b949e';
+  if (Array.isArray(c)) {
+    if (c.length === 1) return COMM_COLOR[c[0]] || '#8b949e';
+    return '#79c0ff'; // mixed
+  }
+  return COMM_COLOR[c] || '#8b949e';
+}
+
+function nodeColor(n) {
+  if (n.type === 'port')    return '#79c0ff';
+  if (n.type === 'factory') return '#e3b341';
+  if (n.type === 'refinery' || n.type === 'smelter') return '#a371f7';
+  return commColor(n.commodity);
+}
+
+function nodeRad(n) {
+  if (n.type === 'factory') return 0.55;
+  if (n.type === 'port')    return 0.38;
+  if (n.type === 'refinery'||n.type==='smelter') return 0.45;
+  // mine — scale by capacity
+  const cap = n.capacity_t_pa || 0;
+  if (cap > 1000000) return 0.70;
+  if (cap > 300000)  return 0.56;
+  if (cap > 50000)   return 0.44;
+  if (cap > 5000)    return 0.34;
+  return 0.26;
+}
+
+function nodeAlt(n) {
+  if (n.type === 'factory')  return 0.05;
+  if (n.type === 'refinery'||n.type==='smelter') return 0.035;
+  if (n.type === 'port')     return 0.02;
+  return 0.01;
+}
+
+function commList(c) {
+  if (!c) return [];
+  return Array.isArray(c) ? c : [c];
+}
+
+function nodeVisible(n) {
+  const t = n.type || 'mine';
+  if (!FTYPE[t]) return false;
+  const cl = commList(n.commodity);
+  if (cl.length === 0) return true;
+  return cl.some(c => FILTER[c]);
+}
+
+// ─────────────────────────── data builders ───────────────────────
+function buildPoints(nodes, sites) {
+  const pts = [];
+  nodes.forEach(n => {
+    if (!n.lat || !n.lng) return;
+    if (!nodeVisible(n))  return;
+    pts.push({ ...n, color: nodeColor(n), radius: nodeRad(n), alt: nodeAlt(n) });
+  });
+  // Add individual mine sites (lithium) as smaller inner dots
+  sites.forEach(s => {
+    if (!s.lat || !s.lng) return;
+    if (!FILTER.lithium) return;
+    if (!FTYPE.mine) return;
+    pts.push({
+      _siteRecord: true,
+      id: 'site_' + (s.site||'?'),
+      name: s.site || 'Unknown',
+      type: 'mine',
+      commodity: 'lithium',
+      country: s.country,
+      operator: s.operator,
+      status: s.status,
+      capacity_t_pa: s.capacity_tpa,
+      extraction: s.extraction,
+      lat: s.lat, lng: s.lng,
+      color: commColor('lithium'),
+      radius: 0.22,
+      alt: 0.006,
+    });
+  });
+  return pts;
+}
+
+function buildArcs(edges, nodeMap) {
+  const arcs = [];
+  edges.forEach(e => {
+    const f = nodeMap[e.from], t = nodeMap[e.to];
+    if (!f?.lat || !t?.lat) return;
+    // commodity filter
+    if (e.commodity && !FILTER[e.commodity]) return;
+    // observability filter
+    if (!FOBS[e.observability]) return;
+    const oc = OBS_COLOR[e.observability] || '#8b949e';
+    const oa = OBS_ALPHA[e.observability] ?? 0.6;
+    const dashCfg = OBS_DASH[e.observability];
+    arcs.push({
+      ...e,
+      _fn: f, _tn: t,
+      startLat: f.lat, startLng: f.lng,
+      endLat:   t.lat, endLng:   t.lng,
+      color: hex2rgba(oc, oa),
+      stroke: e.observability === 'formal' ? 1.4 : (e.observability === 'dark' ? 0.7 : 1.0),
+      dashLen: dashCfg ? dashCfg[0] : 1,
+      dashGap: dashCfg ? dashCfg[1] : 0,
+      animate: e.observability === 'dark' ? 2800 : (e.observability === 'estimated' ? 5500 : 0),
+    });
+  });
+  return arcs;
+}
+
+// ─────────────────────────── info panel ──────────────────────────
+function showInfo(d, isArc) {
+  document.getElementById('info-idle').style.display   = 'none';
+  const det = document.getElementById('info-detail');
+  det.classList.add('show');
+
+  if (!isArc) {
+    const c = commList(d.commodity);
+    const cCol = c.length === 1 ? commColor(c[0]) : '#79c0ff';
+    const typeLabel = {mine:'Mine',port:'Port',smelter:'Smelter',refinery:'Refinery',factory:'Battery Factory'}[d.type] || d.type;
+    const opsRaw = d.operators || (d.operator ? [d.operator] : []);
+    const ops = Array.isArray(opsRaw) ? opsRaw : [opsRaw];
+
+    det.innerHTML = `
+      <span class="info-badge" style="background:${cCol}1a;color:${cCol};border:1px solid ${cCol}33">
+        <span style="width:6px;height:6px;border-radius:50%;background:${cCol};flex-shrink:0;display:inline-block"></span>
+        ${typeLabel}
+      </span>
+      <div class="info-name">${d.name || d.id || '—'}</div>
+      <div class="info-sub">${d.country || ''}${d.extraction ? ' · ' + d.extraction : ''}</div>
+
+      ${c.length ? `<div class="irow"><span class="irow-lbl">Commodity</span>
+        <span class="irow-val">${c.map(x=>`<span style="color:${commColor(x)};font-weight:700">${x}</span>`).join(', ')}</span></div>` : ''}
+
+      ${ops.length ? `<div class="irow col"><span class="irow-lbl">Operator(s)</span>
+        <span class="irow-val">${ops.join('<br>')}</span></div>` : ''}
+
+      ${d.capacity_t_pa  ? `<div class="irow"><span class="irow-lbl">Capacity</span>
+        <span class="irow-val">${fmt(d.capacity_t_pa)} t / yr</span></div>` : ''}
+
+      ${d.capacity_tpa   ? `<div class="irow"><span class="irow-lbl">Capacity</span>
+        <span class="irow-val">${fmt(d.capacity_tpa)} t / yr</span></div>` : ''}
+
+      ${d.observability  ? `<div class="irow"><span class="irow-lbl">Observability</span>
+        <span class="irow-val"><span class="obadge" style="background:${OBS_COLOR[d.observability]}22;color:${OBS_COLOR[d.observability]}">${d.observability}</span></span></div>` : ''}
+
+      ${d.status ? `<div class="irow"><span class="irow-lbl">Status</span>
+        <span class="irow-val">${d.status}</span></div>` : ''}
+
+      ${d.notes ? `<div class="irow col"><span class="irow-lbl">Notes</span>
+        <span class="irow-val">${d.notes}</span></div>` : ''}
+
+      ${d.observability_notes ? `<div class="irow col"><span class="irow-lbl">Observability</span>
+        <span class="irow-val">${d.observability_notes}</span></div>` : ''}
+    `;
+  } else {
+    // Arc / flow edge
+    const cc  = commColor(d.commodity);
+    const oc  = OBS_COLOR[d.observability] || '#8b949e';
+    det.innerHTML = `
+      <span class="info-badge" style="background:${cc}1a;color:${cc};border:1px solid ${cc}33">
+        Flow Edge
+      </span>
+      <div class="info-name">${d._fn?.name || d.from}</div>
+      <div class="info-sub" style="display:flex;align-items:center;gap:6px">
+        <span style="color:var(--muted)">→</span>
+        <span>${d._tn?.name || d.to}</span>
+      </div>
+      <div style="margin-top:14px">
+      <div class="irow"><span class="irow-lbl">Commodity</span>
+        <span class="irow-val" style="color:${cc};font-weight:700">${d.commodity || '—'}</span></div>
+
+      <div class="irow"><span class="irow-lbl">Product</span>
+        <span class="irow-val">${d.product || '—'}</span></div>
+
+      <div class="irow"><span class="irow-lbl">Observability</span>
+        <span class="irow-val"><span class="obadge" style="background:${oc}22;color:${oc}">${d.observability}</span></span></div>
+
+      ${d.volume_pct != null ? `<div class="irow"><span class="irow-lbl">Volume share</span>
+        <span class="irow-val">${d.volume_pct}% of origin</span></div>` : ''}
+
+      ${d.route ? `<div class="irow col"><span class="irow-lbl">Route</span>
+        <span class="irow-val">${d.route}</span></div>` : ''}
+
+      ${d.notes ? `<div class="irow col"><span class="irow-lbl">Notes</span>
+        <span class="irow-val">${d.notes}</span></div>` : ''}
+      </div>
+    `;
+  }
+}
+
+// ─────────────────────────── update globe ────────────────────────
+function refresh() {
+  if (!G || !GRAPH) return;
+  const nm = {};
+  GRAPH.nodes.forEach(n => { nm[n.id] = n; });
+  G.pointsData(buildPoints(GRAPH.nodes, SITES));
+  G.arcsData(buildArcs(GRAPH.edges, nm));
+}
+
+// ─────────────────────────── init ────────────────────────────────
+async function init() {
+  const loadTxt = document.getElementById('loading-text');
+  loadTxt.textContent = 'Fetching supply chain graph…';
+
+  const [graph, sites] = await Promise.all([
+    fetch('/api/supply-chain').then(r => r.json()),
+    fetch('/api/sites').then(r => r.json()),
+  ]);
+  GRAPH = graph; SITES = sites;
+
+  // stats
+  document.getElementById('sv-nodes').textContent = graph.nodes.length;
+  document.getElementById('sv-edges').textContent = graph.edges.length;
+  document.getElementById('sv-dark').textContent  = graph.edges.filter(e=>e.observability==='dark').length;
+  document.getElementById('sv-sites').textContent = sites.length;
+
+  const nm = {};
+  graph.nodes.forEach(n => { nm[n.id] = n; });
+
+  loadTxt.textContent = 'Rendering globe…';
+
+  const wrap = document.getElementById('globe-container');
+
+  G = Globe({ animateIn: false })(wrap)
+    .width(wrap.offsetWidth)
+    .height(wrap.offsetHeight)
+    .backgroundColor('#080c14')
+    .globeImageUrl('//unpkg.com/three-globe/example/img/earth-night.jpg')
+    .bumpImageUrl('//unpkg.com/three-globe/example/img/earth-topology.png')
+    .backgroundImageUrl('//unpkg.com/three-globe/example/img/night-sky.png')
+    .showAtmosphere(true)
+    .atmosphereColor('#1a4a8e')
+    .atmosphereAltitude(0.18)
+
+    // ── Points (nodes) ──
+    .pointsData(buildPoints(graph.nodes, sites))
+    .pointLat('lat').pointLng('lng')
+    .pointColor('color')
+    .pointAltitude('alt')
+    .pointRadius('radius')
+    .pointsMerge(false)
+    .pointResolution(12)
+    .onPointClick(d => showInfo(d, false))
+    .onPointHover(d => {
+      const tip = document.getElementById('tip');
+      if (d) {
+        const cl = commList(d.commodity);
+        document.getElementById('tip-name').textContent = d.name || d.id;
+        document.getElementById('tip-sub').innerHTML  =
+          cl.map(c=>`<span style="color:${commColor(c)}">${c}</span>`).join(', ') +
+          ` · ${d.type}` +
+          (d.country ? ` · ${d.country}` : '');
+        tip.classList.add('show');
+      } else {
+        tip.classList.remove('show');
+      }
+    })
+
+    // ── Arcs (flows) ──
+    .arcsData(buildArcs(graph.edges, nm))
+    .arcStartLat('startLat').arcStartLng('startLng')
+    .arcEndLat('endLat').arcEndLng('endLng')
+    .arcColor('color')
+    .arcStroke('stroke')
+    .arcAltitudeAutoScale(0.38)
+    .arcDashLength('dashLen')
+    .arcDashGap('dashGap')
+    .arcDashAnimateTime('animate')
+    .onArcClick(d => showInfo(d, true))
+    .onArcHover(d => {
+      const tip = document.getElementById('tip');
+      if (d) {
+        const oc = OBS_COLOR[d.observability] || '#8b949e';
+        document.getElementById('tip-name').textContent = `${d._fn?.name || d.from} → ${d._tn?.name || d.to}`;
+        document.getElementById('tip-sub').innerHTML =
+          `<span style="color:${commColor(d.commodity)}">${d.commodity}</span>` +
+          ` · <span style="color:${oc}">${d.observability}</span>` +
+          (d.product ? ` · ${d.product}` : '');
+        tip.classList.add('show');
+      } else {
+        tip.classList.remove('show');
+      }
+    })
+
+    // ── Labels — ports & factories always; mines only when zoomed ──
+    .labelsData(graph.nodes.filter(n => n.lat && (n.type==='port'||n.type==='factory')))
+    .labelLat('lat').labelLng('lng')
+    .labelText(n => n.name.length > 28 ? n.name.slice(0,26)+'…' : n.name)
+    .labelSize(0.55)
+    .labelDotRadius(0)
+    .labelColor(n => hex2rgba(nodeColor(n), 0.65))
+    .labelAltitude(0.055)
+    .labelResolution(3);
+
+  // slow auto-rotate
+  G.controls().autoRotate = true;
+  G.controls().autoRotateSpeed = 0.25;
+  G.controls().enableZoom = true;
+  G.controls().minDistance = 150;
+  G.controls().maxDistance = 700;
+
+  // stop rotation on interaction
+  wrap.addEventListener('pointerdown', () => { G.controls().autoRotate = false; });
+
+  // point camera at DRC (heart of cobalt supply chain)
+  G.pointOfView({ lat: -5, lng: 26, altitude: 2.2 }, 1200);
+
+  // tooltip follow mouse
+  document.addEventListener('mousemove', e => {
+    const tip = document.getElementById('tip');
+    if (tip.classList.contains('show')) {
+      tip.style.left = (e.clientX + 14) + 'px';
+      tip.style.top  = (e.clientY + 14) + 'px';
+    }
+  });
+
+  // resize
+  window.addEventListener('resize', () => {
+    G.width(wrap.offsetWidth).height(wrap.offsetHeight);
+  });
+
+  // hide loading overlay
+  const ov = document.getElementById('loading-overlay');
+  ov.classList.add('hidden');
+  setTimeout(() => ov.style.display = 'none', 600);
+}
+
+// ─────────────────────────── filter bindings ─────────────────────
+document.querySelectorAll('.fpill[data-c]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const c = btn.dataset.c;
+    FILTER[c] = !FILTER[c];
+    btn.classList.toggle('active', FILTER[c]);
+    refresh();
+  });
+});
+
+document.querySelectorAll('.fpill[data-t]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const t = btn.dataset.t;
+    FTYPE[t] = !FTYPE[t];
+    if (t === 'refinery') FTYPE.smelter = FTYPE.refinery;
+    btn.classList.toggle('active', FTYPE[t]);
+    refresh();
+  });
+});
+
+document.querySelectorAll('.fpill[data-obs]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const o = btn.dataset.obs;
+    // each obs button toggles its class (formal=all formal+reported+ais, estimated, dark)
+    const map = { formal: ['formal','reported','ais'], estimated: ['estimated'], dark: ['dark','sanctioned'] };
+    const keys = map[o] || [o];
+    const nowOn = !btn.classList.contains('active');
+    keys.forEach(k => { FOBS[k] = nowOn; });
+    btn.classList.toggle('active', nowOn);
+    refresh();
+  });
+});
+
+// ─────────────────────────── launch ──────────────────────────────
+init().catch(err => {
+  console.error(err);
+  document.getElementById('loading-text').textContent = 'Error: ' + err.message;
+});
+</script>
+</body>
+</html>
